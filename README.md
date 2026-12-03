@@ -1,14 +1,17 @@
 # Gemini Wrapped
 
-Une rétrospective annuelle de ton activité Gemini, générée à partir de ton export **Google Takeout**.
-Dépose le `.zip`, obtiens ton wrapped. Le fichier n'est jamais envoyé nulle part : tout est lu et calculé
-dans l'onglet du navigateur.
+Une rétrospective annuelle de ton activité Gemini, présentée comme un **story** : 15 cartes plein écran,
+avance automatique, tap ou glissement pour naviguer. Dépose ton export **Google Takeout**, obtiens ton
+wrapped. Le fichier n'est jamais envoyé nulle part : tout est lu et calculé dans l'onglet du navigateur.
 
 ## Utilisation
 
 1. Demande ton export sur [takeout.google.com](https://takeout.google.com) en cochant **Mon activité › applications Gemini** (format HTML).
 2. Télécharge l'archive, sans même la décompresser.
-3. Ouvre le site, dépose le `.zip` dans la zone prévue.
+3. Ouvre le site, dépose le `.zip` dans la zone prévue : le story démarre.
+
+Ensuite : tap à droite ou flèche → pour avancer, tap à gauche pour revenir, appui maintenu ou bouton pause
+pour arrêter le défilement automatique, glissement horizontal pour naviguer.
 
 L'outil cherche `Takeout / Mon activité / applications Gemini / MonActivité.html` dans l'archive.
 Le fichier `.html` seul est aussi accepté, et plusieurs `.zip` peuvent être déposés en même temps
@@ -24,10 +27,16 @@ Le fichier `.html` seul est aussi accepté, et plusieurs `.zip` peuvent être d�
 - calendrier : prompts par mois et carte de chaleur de chaque jour ;
 - portrait : un profil déduit de tes habitudes (rythme, pièces jointes, longueur des prompts…).
 
+## Langues
+
+Interface **français / anglais**. La langue est devinée à partir des dates de ton export (Takeout traduit
+les noms de mois), et le sélecteur FR/EN change tout instantanément — y compris au milieu du story, sans
+perdre la carte en cours. Aucun choix n'est enregistré dans le navigateur.
+
 ## Confidentialité
 
 - aucun `fetch`, aucun `XMLHttpRequest`, aucune police ou script distant : la page fonctionne hors ligne ;
-- aucun cookie, aucun stockage local, aucune analytique ;
+- aucun cookie, aucun stockage local, aucune analytique — pas même la langue choisie ;
 - les fichiers restent en mémoire le temps du calcul, puis sont oubliés au rechargement ;
 - la page est marquée `noindex, nofollow` pour ne pas finir dans un moteur de recherche.
 
@@ -37,12 +46,14 @@ requêtes servant les fichiers du site apparaissent.
 ## Structure
 
 ```
-index.html            page unique (accueil + 9 chapitres)
-assets/css/style.css  styles, aucune dépendance
-assets/js/zip.js      lecteur ZIP minimaliste (DecompressionStream, pas de librairie)
+index.html              page unique : accueil + lecteur de story
+assets/css/style.css    styles, aucune dépendance
+assets/js/zip.js        lecteur ZIP minimaliste (DecompressionStream, pas de librairie)
 assets/js/analytics.js  lecture de MonActivité.html + statistiques
-assets/js/app.js      interface, graphiques, navigation
-assets/fonts/         Clash Display + Switzer (Fontshare), auto-hébergées
+assets/js/i18n.js       chaînes FR/EN, dates et nombres localisés
+assets/js/story.js      les 15 cartes du story, dans les deux langues
+assets/js/app.js        lecteur (progression, gestes, pause), rendu, copie du résumé
+assets/fonts/           Clash Display + Switzer (Fontshare), auto-hébergées
 ```
 
 C'est un site purement statique : trois scripts classiques, pas de build, pas de `npm install`.
