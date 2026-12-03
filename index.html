@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gemini Wrapped — ta rétrospective privée</title>
+<meta name="description" content="Ta rétrospective Gemini calculée dans ton navigateur à partir de ton export Google Takeout. Aucune donnée ne quitte ton appareil.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#07070d">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/clash-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/switzer-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true">
+  <span class="blob blob--blue"></span>
+  <span class="blob blob--violet"></span>
+  <span class="blob blob--rose"></span>
+</div>
+<div class="grain" aria-hidden="true"></div>
+<div class="progress" id="progress" aria-hidden="true"><span></span></div>
+
+<header class="topbar">
+  <a class="wordmark" href="./" aria-label="Gemini Wrapped, accueil">
+    <span class="wordmark__spark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M12 2.5c.6 4.3 2.7 6.4 7 7-4.3.6-6.4 2.7-7 7-.6-4.3-2.7-6.4-7-7 4.3-.6 6.4-2.7 7-7Z" fill="currentColor"/><path d="M19 15.5c.3 2 1.2 3 3 3.3-1.8.3-2.7 1.3-3 3.3-.3-2-1.2-3-3-3.3 1.8-.3 2.7-1.3 3-3.3Z" fill="currentColor" opacity=".55"/></svg>
+    </span>
+    <span>Gemini Wrapped</span>
+  </a>
+  <span class="topbar__badge" id="privacyBadge">
+    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><rect x="4.8" y="10" width="14.4" height="10" rx="2.6" stroke="currentColor" stroke-width="1.7"/></svg>
+    100 % local
+  </span>
+</header>
+
+<main>
+  <!-- ============ LANDING ============ -->
+  <section class="landing" id="landing">
+    <div class="landing__inner">
+      <p class="kicker" data-reveal>Rétrospective privée · sans compte · sans serveur</p>
+      <h1 class="hero" data-reveal style="--d:.05s">
+        <span class="hero__line">Gemini</span>
+        <span class="hero__line hero__line--alt">Wrapped</span>
+      </h1>
+      <p class="lede" data-reveal style="--d:.12s">
+        Toute ton année avec Gemini, calculée à partir de ton export Google Takeout.
+        Tout se passe dans ton navigateur&nbsp;: aucun fichier n'est envoyé nulle part.
+      </p>
+
+      <div class="drop" id="drop" data-reveal style="--d:.18s" tabindex="0" role="button" aria-label="Déposer ou choisir un fichier Takeout">
+        <input id="file" type="file" accept=".zip,.html,.htm,application/zip,text/html" multiple hidden>
+        <span class="drop__glow" aria-hidden="true"></span>
+        <svg class="drop__icon" viewBox="0 0 24 24" width="30" height="30" fill="none" aria-hidden="true">
+          <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M4.5 14.5v3A2.5 2.5 0 0 0 7 20h10a2.5 2.5 0 0 0 2.5-2.5v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <span class="drop__title">Dépose ton <code>.zip</code> Takeout</span>
+        <span class="drop__hint">ou clique pour choisir un fichier — <code>.html</code> accepté aussi</span>
+      </div>
+
+      <p class="landing__status" id="status" role="status" aria-live="polite"></p>
+
+      <p class="fineprint" data-reveal style="--d:.24s">
+        On cherche <code>MonActivité.html</code> dans <em>Takeout / Mon activité / applications Gemini</em>.
+        Un Takeout découpé en plusieurs <code>.zip</code>&nbsp;? Dépose toutes les parties d'un coup, elles seront fusionnées.
+      </p>
+
+      <ul class="trust" data-reveal style="--d:.3s">
+        <li><span aria-hidden="true">◆</span> Aucun envoi réseau</li>
+        <li><span aria-hidden="true">◆</span> Fonctionne hors ligne</li>
+        <li><span aria-hidden="true">◆</span> Rien n'est stocké</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ WRAPPED ============ -->
+  <div id="wrapped" hidden>
+
+    <!-- 1 · L'année -->
+    <section class="chapter" data-label="L'année">
+      <div class="wrap">
+        <p class="kicker" data-reveal>Chapitre 01 — L'année</p>
+        <h2 class="statement" data-reveal style="--d:.05s">
+          <span class="num" data-bind="promptCount">0</span> prompts<br>plus tard.
+        </h2>
+        <p class="lede lede--wide" data-reveal style="--d:.1s">
+          Du <strong data-bind="firstDate">—</strong> au <strong data-bind="lastDate">—</strong>,
+          tu as ouvert <span data-bind="conversationCount">0</span> discussions avec Gemini
+          et écrit <span data-bind="userWords">0</span> mots.
+        </p>
+        <div class="statrow" data-reveal style="--d:.15s">
+          <div class="stat"><span class="stat__v" data-bind="activeDays">0</span><span class="stat__l">jours d'activité</span></div>
+          <div class="stat"><span class="stat__v" data-bind="spanDays">0</span><span class="stat__l">jours couverts</span></div>
+          <div class="stat"><span class="stat__v" data-bind="perActiveDay">0</span><span class="stat__l">prompts par jour actif</span></div>
+        </div>
+        <p class="hint" data-reveal style="--d:.2s" data-bind="coverageNote"></p>
+      </div>
+    </section>
+
+    <!-- 2 · Le volume -->
+    <section class="chapter" data-label="Volume">
+      <div class="wrap">
+        <p class="kicker" data-reveal>Chapitre 02 — Le volume</p>
+        <h2 class="statement" data-reveal style="--d:.05s">
+          Tu as écrit <span class="num" data-bind="userWords">0</span> mots.
+        </h2>
+        <p class="lede" data-reveal style="--d:.1s">
+          Gemini t'en a rendu <strong data-bind="respWords">0</strong> —
+          soit <strong data-bind="ratio">0</strong> fois plus. Tu demandes peu, tu reçois beaucoup.
+        </p>
+        <div class="compare glass" data-reveal style="--d:.15s">
+          <div class="compare__row">
+            <span class="compare__label">Toi</span>
+            <span class="compare__track"><span class="compare__fill compare__fill--you" data-width="you"></span></span>
+            <span class="compare__v" data-bind="userWords">0</span>
+          </div>
+          <div class="compare__row">
+            <span class="compare__label">Gemini</span>
+            <span class="compare__track"><span class="compare__fill compare__fill--gem" data-width="gem"></span></span>
+            <span class="compare__v" data-bind="respWords">0</span>
+          </div>
+        </div>
+        <div class="cards" data-reveal style="--d:.2s">
+          <div class="card">
+            <span class="card__k">Longueur moyenne d'un prompt</span>
+            <span class="card__v"><span data-bind="avgPromptWords">0</span> <small>mots</small></span>
+          </div>
+          <div class="card">
+            <span class="card__k">Équivalent papier</span>
+            <span class="card__v"><span data-bind="pages">0</span> <small>pages A4</small></span>
+          </div>
+          <div class="card">
+            <span class="card__k">En Petit Prince</span>
+            <span class="card__v"><span data-bind="petitPrince">0</span> <small>fois</small></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 · Le rythme -->
+    <section class="chapter" data-label="Rythme">
+      <div class="wrap wrap--wide">
+        <p class="kicker" data-reveal>Chapitre 03 — Le rythme</p>
+        <h2 class="statement" data-reveal style="--d:.05s">Ton année,<br>heure par heure.</h2>
+        <p class="lede" data-reveal style="--d:.1s" data-bind="chronoNote"></p>
+
+        <div class="chartblock glass" data-reveal style="--d:.15s">
+          <div class="chartblock__head">
+            <span class="chartblock__title">Prompts par heure</span>
+            <span class="chartblock__meta">Pic à <strong data-bind="peakHour">—</strong> · <span data-bind="peakHourCount">0</span> prompts</span>
+          </div>
+          <div class="hourchart" id="hourChart" role="img" aria-label="Répartition des prompts par heure de la journée"></div>
+        </div>
+
+        <div class="twocol">
+          <div class="chartblock glass" data-reveal style="--d:.2s">
+            <div class="chartblock__head"><span class="chartblock__title">Par jour de la semaine</span></div>
+            <div class="weekchart" id="weekChart" role="img" aria-label="Répartition des prompts par jour de la semaine"></div>
+          </div>
+          <div class="cards cards--stack" data-reveal style="--d:.25s">
+            <div class="card">
+              <span class="card__k">Plus longue série</span>
+              <span class="card__v"><span data-bind="streak">0</span> <small>jours d'affilée</small></span>
+            </div>
+            <div class="card">
+              <span class="card__k">Journée record</span>
+              <span class="card__v card__v--sm" data-bind="busiestDay">—</span>
+              <span class="card__n"><span data-bind="busiestDayCount">0</span> prompts</span>
+            </div>
+          </div>
+        </div>
+        <p class="hint" data-reveal style="--d:.3s" data-bind="nightNote"></p>
+      </div>
+    </section>
+
+    <!-- 4 · Les discussions -->
+    <section class="chapter" data-label="Discussions">
+      <div class="wrap">
+        <p class="kicker" data-reveal>Chapitre 04 — Les discussions</p>
+        <h2 class="statement" data-reveal style="--d:.05s">
+          <span class="num" data-bind="conversationCount">0</span> discussions,<br>une préférée.
+        </h2>
+        <p class="lede" data-reveal style="--d:.1s">
+          Ta plus longue&nbsp;: <strong data-bind="longestConvCount">0</strong> prompts.
+          Elle a commencé par&nbsp;:
+        </p>
+        <blockquote class="quote glass" data-reveal style="--d:.15s">
+          <p data-bind="longestConvTitle">—</p>
+        </blockquote>
+        <div class="chartblock glass" data-reveal style="--d:.2s">
+          <div class="chartblock__head"><span class="chartblock__title">Tes cinq discussions les plus longues</span></div>
+          <div class="topconvs" id="topConvs"></div>
+        </div>
+        <div class="cards" data-reveal style="--d:.25s">
+          <div class="card">
+            <span class="card__k">Fichiers joints</span>
+            <span class="card__v" data-bind="attachFiles">0</span>
+            <span class="card__n">dans <span data-bind="attachEntries">0</span> prompts</span>
+          </div>
+          <div class="card">
+            <span class="card__k">Canvas créés</span>
+            <span class="card__v" data-bind="canvasCount">0</span>
+            <span class="card__n">documents générés dans l'éditeur</span>
+          </div>
+          <div class="card">
+            <span class="card__k">Annotations</span>
+            <span class="card__v" data-bind="commentCount">0</span>
+            <span class="card__n">commentaires et brouillons enregistrés</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 · Les mots -->
+    <section class="chapter" data-label="Mots">
+      <div class="wrap">
+        <p class="kicker" data-reveal>Chapitre 05 — Les mots</p>
+        <h2 class="statement" data-reveal style="--d:.05s">Ton vocabulaire<br>de l'année.</h2>
+        <p class="lede" data-reveal style="--d:.1s">
+          Ton mot signature&nbsp;: <strong class="signature" data-bind="signature">—</strong>.
+          Voici ce qui revient le plus quand tu parles à Gemini.
+        </p>
+        <div class="cloud" id="cloud" data-reveal style="--d:.15s" aria-label="Nuage des mots les plus utilisés"></div>
+        <p class="hint" data-reveal style="--d:.2s">
+          Mots vides et termes techniques mis de côté, pour ne garder que le sens.
+        </p>
+      </div>
+    </section>
+
+    <!-- 6 · Les records -->
+    <section class="chapter" data-label="Records">
+      <div class="wrap wrap--wide">
+        <p class="kicker" data-reveal>Chapitre 06 — Le musée</p>
+        <h2 class="statement" data-reveal style="--d:.05s">Tes records.</h2>
+        <div class="records">
+          <article class="record glass" data-reveal style="--d:.1s">
+            <span class="record__k">Prompt le plus long</span>
+            <span class="record__v"><span data-bind="longestPromptWords">0</span> <small>mots</small></span>
+            <p class="record__q" data-bind="longestPromptExcerpt">—</p>
+            <span class="record__d" data-bind="longestPromptDate">—</span>
+          </article>
+          <article class="record glass" data-reveal style="--d:.15s">
+            <span class="record__k">Réponse la plus longue</span>
+            <span class="record__v"><span data-bind="longestRespWords">0</span> <small>mots</small></span>
+            <p class="record__q" data-bind="longestRespExcerpt">—</p>
+            <span class="record__d" data-bind="longestRespDate">—</span>
+          </article>
+          <article class="record glass" data-reveal style="--d:.2s">
+            <span class="record__k">Journée la plus chargée</span>
+            <span class="record__v"><span data-bind="busiestDayCount2">0</span> <small>prompts</small></span>
+            <p class="record__q" data-bind="busiestDay2">—</p>
+            <span class="record__d" data-bind="busiestDayDetail">—</span>
+          </article>
+          <article class="record glass" data-reveal style="--d:.25s">
+            <span class="record__k">Année en un chiffre</span>
+            <span class="record__v"><span data-bind="totalEntries">0</span> <small>événements</small></span>
+            <p class="record__q">Tout ce que Google a gardé de ton activité Gemini sur la période.</p>
+            <span class="record__d" data-bind="periodSpan">—</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7 · Le calendrier -->
+    <section class="chapter" data-label="Calendrier">
+      <div class="wrap wrap--wide">
+        <p class="kicker" data-reveal>Chapitre 07 — Le calendrier</p>
+        <h2 class="statement" data-reveal style="--d:.05s" data-bind="topMonthHeadline">Ton mois record.</h2>
+        <p class="lede" data-reveal style="--d:.1s" data-bind="topMonthNote"></p>
+        <div class="chartblock glass" data-reveal style="--d:.15s">
+          <div class="chartblock__head"><span class="chartblock__title">Prompts par mois</span></div>
+          <div class="monthchart" id="monthChart" role="img" aria-label="Prompts par mois"></div>
+        </div>
+        <div class="chartblock glass" data-reveal style="--d:.2s">
+          <div class="chartblock__head">
+            <span class="chartblock__title">Chaque jour de l'année</span>
+            <span class="chartblock__meta">plus c'est lumineux, plus tu as écrit</span>
+          </div>
+          <div class="heatmap-scroll"><div class="heatmap" id="heatmap" role="img" aria-label="Carte de chaleur des jours actifs"></div></div>
+          <div class="heatmap-legend"><span>Moins</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span>Plus</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8 · Le portrait -->
+    <section class="chapter" data-label="Portrait">
+      <div class="wrap">
+        <p class="kicker" data-reveal>Chapitre 08 — Le portrait</p>
+        <h2 class="portrait" data-reveal style="--d:.05s" data-bind="archetypeTitle">—</h2>
+        <p class="lede" data-reveal style="--d:.1s" data-bind="archetypeDesc">—</p>
+        <div class="traits" id="traits" data-reveal style="--d:.15s"></div>
+        <ul class="reasons" id="reasons" data-reveal style="--d:.2s"></ul>
+      </div>
+    </section>
+
+    <!-- 9 · Épilogue -->
+    <section class="chapter chapter--final" data-label="Épilogue">
+      <div class="wrap">
+        <p class="kicker" data-reveal>Épilogue</p>
+        <h2 class="statement" data-reveal style="--d:.05s">Voilà ton année<br>avec Gemini.</h2>
+        <div class="summary glass" data-reveal style="--d:.1s">
+          <div class="summary__row"><span>Prompts</span><strong data-bind="promptCount">0</strong></div>
+          <div class="summary__row"><span>Mots écrits</span><strong data-bind="userWords">0</strong></div>
+          <div class="summary__row"><span>Discussions</span><strong data-bind="conversationCount">0</strong></div>
+          <div class="summary__row"><span>Jours actifs</span><strong data-bind="activeDays">0</strong></div>
+          <div class="summary__row"><span>Heure de pointe</span><strong data-bind="peakHour">—</strong></div>
+          <div class="summary__row"><span>Mot signature</span><strong data-bind="signature">—</strong></div>
+          <div class="summary__row"><span>Profil</span><strong data-bind="archetypeTitle">—</strong></div>
+        </div>
+        <div class="actions" data-reveal style="--d:.15s">
+          <button class="btn btn--primary" id="copyBtn" type="button">Copier mon résumé</button>
+          <button class="btn" id="restartBtn" type="button">Analyser un autre export</button>
+        </div>
+        <p class="fineprint fineprint--center" data-reveal style="--d:.2s">
+          Rien de tout ça n'a quitté ton ordinateur. Aucune requête, aucun cookie, aucun compte.
+        </p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<nav class="rail" id="rail" hidden aria-label="Chapitres"></nav>
+<canvas class="confetti" id="confetti" hidden aria-hidden="true"></canvas>
+
+<script src="assets/js/zip.js" defer></script>
+<script src="assets/js/analytics.js" defer></script>
+<script src="assets/js/app.js" defer></script>
+</body>
+</html>
