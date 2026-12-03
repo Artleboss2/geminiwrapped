@@ -56,6 +56,7 @@
     const fr = DATE_FR.exec(raw);
     if (fr && MONTHS[fr[2].toLowerCase().replace('.', '')] !== undefined) {
       return {
+        lang: 'fr',
         index: fr.index,
         end: fr.index + fr[0].length,
         year: +fr[3],
@@ -73,6 +74,7 @@
       if (ampm === 'PM' && hour < 12) hour += 12;
       if (ampm === 'AM' && hour === 12) hour = 0;
       return {
+        lang: 'en',
         index: en.index,
         end: en.index + en[0].length,
         year: +en[3],
@@ -102,6 +104,8 @@
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const outerCells = doc.querySelectorAll('.outer-cell');
     const rows = [];
+    let frDates = 0;
+    let enDates = 0;
 
     outerCells.forEach((outer) => {
       const cells = outer.querySelectorAll('.content-cell');
@@ -117,6 +121,8 @@
       const raw = cell.innerHTML;
       const date = matchDate(raw);
       if (!date) return;
+      if (date.lang === 'fr') frDates++;
+      else enDates++;
 
       const headRaw = raw.slice(0, date.index);
       let headText = toText(headRaw);
@@ -145,6 +151,8 @@
       });
     });
 
+    // la langue des dates de l'export sert d'indice pour l'interface
+    rows.langHint = enDates > frDates ? 'en' : 'fr';
     return rows;
   }
 
@@ -219,6 +227,9 @@
     let peakHour = 0;
     hourHist.forEach((c, h) => { if (c > hourHist[peakHour]) peakHour = h; });
 
+    const prefDay = weekdayHist.indexOf(Math.max(...weekdayHist));
+    const prefDayPct = (weekdayHist[prefDay] / prompts.length) * 100;
+
     const nightCount = hourHist.slice(0, 6).reduce((a, b) => a + b, 0);
     const nightPct = (nightCount / prompts.length) * 100;
 
@@ -285,6 +296,7 @@
     else archetype = 'explorer';
 
     return {
+      langHint: rows.langHint || 'fr',
       promptCount: prompts.length,
       totalEntries: rows.length,
       userWords,
@@ -303,6 +315,8 @@
       streak,
       hourHist,
       weekdayHist,
+      prefDay,
+      prefDayPct,
       peakHour,
       peakHourCount: hourHist[peakHour],
       nightCount,
