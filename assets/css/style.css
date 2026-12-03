@@ -346,6 +346,20 @@ body.is-story .topbar{display:none}
 }
 .s-chips b{color:#fff;font-weight:600}
 
+/* facture */
+.s-prices{list-style:none;margin:0;padding:0;display:grid}
+.s-prices li{
+  display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:baseline;
+  padding:7px 0;border-bottom:1px solid rgba(255,255,255,.13);
+  font-size:clamp(.68rem,3cqw,.82rem);
+}
+.s-prices li:last-child{border-bottom:0}
+.s-prices__n{color:rgba(255,255,255,.85);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-prices__r{font-size:.72em;color:rgba(255,255,255,.42);white-space:nowrap;font-variant-numeric:tabular-nums}
+.s-prices b{color:#fff;font-weight:600;font-variant-numeric:tabular-nums}
+.s-prices li.is-head .s-prices__n{color:#fff}
+.s-prices li.is-head b{color:#ffe3b0}
+
 /* résumé final */
 .s-sum{margin:0;display:grid}
 .s-sum div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.14)}
