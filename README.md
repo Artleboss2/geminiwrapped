@@ -1,6 +1,6 @@
 # Gemini Wrapped
 
-Une rétrospective annuelle de ton activité Gemini, présentée comme un **story** : 15 cartes plein écran,
+Une rétrospective annuelle de ton activité Gemini, présentée comme un **story** : 16 cartes plein écran,
 avance automatique, tap ou glissement pour naviguer. Dépose ton export **Google Takeout**, obtiens ton
 wrapped. Le fichier n'est jamais envoyé nulle part : tout est lu et calculé dans l'onglet du navigateur.
 
@@ -25,7 +25,28 @@ Le fichier `.html` seul est aussi accepté, et plusieurs `.zip` peuvent être d�
 - vocabulaire : mots les plus fréquents, mot signature ;
 - records : prompt le plus long, réponse la plus longue ;
 - calendrier : prompts par mois et carte de chaleur de chaque jour ;
-- portrait : un profil déduit de tes habitudes (rythme, pièces jointes, longueur des prompts…).
+- portrait : un profil déduit de tes habitudes (rythme, pièces jointes, longueur des prompts…) ;
+- facture : tokens estimés (prompts et réponses) et coût théorique chez plusieurs modèles Gemini.
+
+## Tokens et coût estimé
+
+Le compteur estime les tokens à partir du texte : ~4,3 caractères par token, avec un plancher de
+1,35 token par mot. C'est une estimation, pas un tokenizer exact — compter précisément demanderait
+le vocabulaire du modèle (plusieurs Mo) et donc un fichier téléchargé, ce qui casserait la promesse
+« aucun réseau ». L'écart attendu est de quelques pour cent, et il est annoncé dans la carte.
+
+Le coût est calculé avec les tarifs publics de l'API Gemini (USD par million de tokens, décembre 2026) :
+
+| Modèle | Entrée | Sortie |
+| --- | --- | --- |
+| **Gemini 4 Hydrogen** | 1,50 $ | 7,50 $ |
+| Gemini 3.8 Flash | 0,75 $ | 3,75 $ |
+| Gemini 4 Neon | 3,00 $ | 15,00 $ |
+| Gemini 4 Carbon | 4,00 $ | 20,00 $ |
+
+Les tarifs vivent dans `assets/js/analytics.js` (constante `PRICES`) — une ligne à changer quand Google
+met ses prix à jour. Les tokens de réflexion (*thinking*) et le cache ne figurent pas dans l'export :
+le chiffre réel serait plus élevé sur un modèle à raisonnement.
 
 ## Langues
 
