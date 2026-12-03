@@ -9,3 +9,6 @@ test-*.html
 # divers
 .DS_Store
 Thumbs.db
+
+# captures de contrôle
+.shots/
