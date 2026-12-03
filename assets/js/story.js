@@ -94,6 +94,12 @@
       monthTitle: (s) => `${I.cap(I.monthLong(s.topMonth.year, s.topMonth.month))} : ton mois record.`,
       monthSub: (s) => `${I.fmt(s.topMonth.count)} prompts ce mois-là.`,
       portraitKicker: '13 · TON PORTRAIT',
+      priceKicker: '14 · LA FACTURE',
+      priceTitle: 'Ce que ça aurait coûté.',
+      priceUnit: 'avec Gemini 4 Hydrogen · USD',
+      priceSub: (s) =>
+        `≈ ${I.fmt(s.tokensOut)} tokens de réponses et ${I.fmt(s.tokensIn)} de prompts — tarif ${I.fixed2(s.costs[0].input)} $ / ${I.fixed2(s.costs[0].output)} $ par million.`,
+      priceFoot: 'Estimation à ~4,3 caractères par token, hors tokens de réflexion et hors cache.',
       finaleKicker: 'ÉPILOGUE',
       finaleTitle: 'Voilà<br>ton année.',
       summary: (s, arch) => [
@@ -103,6 +109,7 @@
         ['Jours actifs', I.fmt(s.activeDays)],
         ['Heure de pointe', I.hour(s.peakHour)],
         ['Mot signature', esc(s.signature || '—')],
+        ['Coût estimé', I.money(s.costs[0].total)],
         ['Profil', esc(arch[0])],
       ],
       chronotype: { morning: 'Matinal', afternoon: 'Diurne', evening: 'Du soir', night: 'Nocturne' },
@@ -167,6 +174,12 @@
       monthTitle: (s) => `${I.cap(I.monthLong(s.topMonth.year, s.topMonth.month))}: your biggest month.`,
       monthSub: (s) => `${I.fmt(s.topMonth.count)} prompts that month.`,
       portraitKicker: '13 · YOUR PORTRAIT',
+      priceKicker: '14 · THE BILL',
+      priceTitle: 'What it would have cost.',
+      priceUnit: 'with Gemini 4 Hydrogen · USD',
+      priceSub: (s) =>
+        `≈ ${I.fmt(s.tokensOut)} response tokens and ${I.fmt(s.tokensIn)} prompt tokens — ${I.fixed2(s.costs[0].input)} / ${I.fixed2(s.costs[0].output)} $ per million.`,
+      priceFoot: 'Estimated at ~4.3 characters per token, excluding thinking tokens and cache.',
       finaleKicker: 'EPILOGUE',
       finaleTitle: 'That was<br>your year.',
       summary: (s, arch) => [
@@ -176,6 +189,7 @@
         ['Active days', I.fmt(s.activeDays)],
         ['Peak hour', I.hour(s.peakHour)],
         ['Signature word', esc(s.signature || '—')],
+        ['Estimated cost', I.money(s.costs[0].total)],
         ['Profile', esc(arch[0])],
       ],
       chronotype: { morning: 'Morning person', afternoon: 'Afternoon person', evening: 'Evening person', night: 'Night owl' },
@@ -407,6 +421,28 @@
           <h2 class="s-portrait anim" style="--d:.06s">${esc(arch[0])}</h2>
           <p class="s-sub anim" style="--d:.14s">${esc(arch[1])}</p>
           <div class="s-chips anim" style="--d:.24s">${traits.map((t) => `<span>${t}</span>`).join('')}</div>`,
+      },
+      {
+        id: 'cost',
+        duration: 9000,
+        theme: 6,
+        html: `<p class="s-kicker anim">${esc(c.priceKicker)}</p>
+          <h2 class="s-title s-title--sm anim" style="--d:.05s">${esc(c.priceTitle)}</h2>
+          <div class="s-bigwrap anim" style="--d:.12s">
+            <span class="s-big" data-num="${s.costs[0].total}" data-fmt="money" style="--d:.12s">${I.money(s.costs[0].total)}</span>
+            ${unit(esc(c.priceUnit))}
+          </div>
+          <p class="s-sub anim" style="--d:.2s">${esc(c.priceSub(s))}</p>
+          <ul class="s-prices anim" style="--d:.26s">${s.costs
+            .map(
+              (m, i) => `<li class="${i === 0 ? 'is-head' : ''}">
+                <span class="s-prices__n">${esc(m.name)}</span>
+                <span class="s-prices__r">${I.money(m.input)} / ${I.money(m.output)}</span>
+                <b>${I.money(m.total)}</b>
+              </li>`
+            )
+            .join('')}</ul>
+          <p class="s-foot anim" style="--d:.32s">${esc(c.priceFoot)}</p>`,
       },
       {
         id: 'finale',
