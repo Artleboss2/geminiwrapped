@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------
-   app.js — interface du Gemini Wrapped.
+   app.js — interface du Gemini Wrapped (format story).
    Tout le traitement se fait dans cet onglet : aucun réseau, aucun stockage.
    ------------------------------------------------------------------ */
 (function () {
@@ -7,79 +7,50 @@
 
   const { readZip } = window.GWZip;
   const { parseActivity, buildStats, pickActivity } = window.GWAnalytics;
+  const I = window.GWI18n;
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const nf0 = new Intl.NumberFormat('fr-CA', { maximumFractionDigits: 0 });
-  const nf1 = new Intl.NumberFormat('fr-CA', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-
-  const MONTHS_SHORT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-  const MONTHS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-  const WEEKDAYS_SHORT = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
-  const WEEKDAYS_LONG = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
-
-  const longDate = (d) => `${d.getDate()} ${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`;
-  const shortDate = (d) => `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}`;
-  const pct = (n) => nf0.format(Math.round(n));
-
-  function excerpt(text, max) {
-    const t = String(text || '').replace(/\s+/g, ' ').trim();
-    if (t.length <= max) return t;
-    const cut = t.slice(0, max);
-    const at = cut.lastIndexOf(' ');
-    return cut.slice(0, at > max * 0.5 ? at : max).trim() + '…';
-  }
-
-  /* ---------------- liaison HTML ---------------- */
-  function bind(name, value) {
-    $$(`[data-bind="${name}"]`).forEach((el) => {
-      if (typeof value === 'number' && Number.isFinite(value)) {
-        el.dataset.num = String(value);
-        el.textContent = nf0.format(Math.round(value));
-      } else {
-        delete el.dataset.num;
-        el.textContent = value;
-      }
-    });
-  }
-
-  function animateNumbers(scope) {
-    $$('[data-num]:not(.counted)', scope).forEach((el) => {
-      const target = parseFloat(el.dataset.num);
-      if (!Number.isFinite(target)) return;
-      el.classList.add('counted');
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        el.textContent = fmtNum(target);
-        return;
-      }
-      const dur = 1200;
-      const start = performance.now();
-      const decimals = Math.abs(target % 1) > 0.001;
-      const step = (now) => {
-        const t = Math.min(1, (now - start) / dur);
-        const eased = 1 - Math.pow(1 - t, 3);
-        el.textContent = decimals ? nf1.format(target * eased) : nf0.format(Math.round(target * eased));
-        if (t < 1) requestAnimationFrame(step);
-        else el.textContent = fmtNum(target);
-      };
-      requestAnimationFrame(step);
-    });
-  }
-
-  function fmtNum(n) {
-    return Math.abs(n % 1) > 0.001 ? nf1.format(n) : nf0.format(Math.round(n));
-  }
-
-  /* ---------------- ingestion ---------------- */
   const drop = $('#drop');
   const fileInput = $('#file');
   const statusEl = $('#status');
   const landing = $('#landing');
-  const wrapped = $('#wrapped');
-  const rail = $('#rail');
+  const story = $('#story');
+  const frame = $('#frame');
+  const stage = $('#storyStage');
+  const progress = $('#storyProgress');
+
+  const state = {
+    stats: null,
+    slides: [],
+    nodes: [],
+    segments: [],
+    i: 0,
+    remaining: 0,
+    startedAt: 0,
+    timer: 0,
+    raf: 0,
+    paused: false,
+    manualPause: false,
+    ended: false,
+    langChosen: false,
+  };
 
   let busy = false;
+
+  /* ---------------- traduction statique ---------------- */
+  function applyStatic() {
+    $$('[data-i18n]').forEach((el) => {
+      el.textContent = I.t(el.dataset.i18n);
+    });
+    $$('.lang__btn').forEach((b) => b.classList.toggle('is-active', b.dataset.lang === I.getLang()));
+    $('#prevBtn').setAttribute('aria-label', I.t('story.prev'));
+    $('#nextBtn').setAttribute('aria-label', I.t('story.next'));
+    updatePauseUI();
+    document.title = I.getLang() === 'fr' ? 'Gemini Wrapped — ta rétrospective privée' : 'Gemini Wrapped — your private recap';
+  }
 
   function setStatus(text, isError) {
     statusEl.innerHTML = '';
@@ -95,28 +66,26 @@
     statusEl.appendChild(span);
   }
 
+  /* ---------------- ingestion ---------------- */
   function humanSize(bytes) {
-    if (bytes > 1024 * 1024 * 1024) return (bytes / 1073741824).toFixed(1) + ' Go';
-    if (bytes > 1024 * 1024) return Math.round(bytes / 1048576) + ' Mo';
+    if (bytes > 1073741824) return (bytes / 1073741824).toFixed(1) + ' Go';
+    if (bytes > 1048576) return Math.round(bytes / 1048576) + ' Mo';
     return Math.round(bytes / 1024) + ' Ko';
   }
 
   async function collectHtml(files) {
     const found = [];
     const list = [...files];
-    for (let i = 0; i < list.length; i++) {
-      const file = list[i];
+    for (const file of list) {
       if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
-        setStatus(`Lecture de ${file.name} (${humanSize(file.size)})…`);
+        setStatus(I.t('status.zip', { name: file.name, size: humanSize(file.size) }));
         const buffer = await file.arrayBuffer();
-        const entries = await readZip(buffer, () => {});
+        const entries = await readZip(buffer);
         const htmlEntries = entries.filter((e) => /\.html?$/i.test(e.name) && e.size > 5000);
-        setStatus(`Décompression de ${htmlEntries.length} fichier(s) HTML…`);
-        for (const entry of htmlEntries) {
-          found.push({ name: entry.name, html: await entry.text() });
-        }
+        setStatus(I.t('status.unzip', { n: htmlEntries.length }));
+        for (const entry of htmlEntries) found.push({ name: entry.name, html: await entry.text() });
       } else if (/\.html?$/i.test(file.name)) {
-        setStatus(`Lecture de ${file.name}…`);
+        setStatus(I.t('status.html', { name: file.name }));
         found.push({ name: file.name, html: await file.text() });
       }
     }
@@ -132,29 +101,30 @@
     drop.classList.add('is-busy');
     try {
       const htmls = await collectHtml(files);
-      if (!htmls.length) {
-        throw new Error("Aucun fichier HTML trouvé. Dépose le .zip Takeout ou le fichier MonActivité.html directement.");
-      }
+      if (!htmls.length) throw new Error(I.t('err.noHtml'));
 
-      setStatus('Recherche de ton activité Gemini…');
+      setStatus(I.t('status.finding'));
       const activity = pickActivity(htmls);
-      if (!activity) {
-        throw new Error("Ce fichier ne ressemble pas à un export d'activité Gemini. Cherche Takeout / Mon activité / applications Gemini / MonActivité.html.");
-      }
+      if (!activity) throw new Error(I.t('err.notActivity'));
 
-      await new Promise((r) => setTimeout(r, 40));
-      setStatus('Lecture de tes prompts…');
-      const rows = parseActivity(activity.html);
-      if (!rows.length) throw new Error("Aucune activité lisible dans ce fichier.");
-
-      setStatus(`Calcul de ton année (${nf0.format(rows.length)} événements)…`);
       await new Promise((r) => setTimeout(r, 30));
+      setStatus(I.t('status.parsing'));
+      const rows = parseActivity(activity.html);
+      if (!rows.length) throw new Error(I.t('err.noRows'));
+
+      setStatus(I.t('status.computing', { n: I.fmt(rows.length) }));
+      await new Promise((r) => setTimeout(r, 20));
       const stats = buildStats(rows);
 
-      render(stats);
+      if (!state.langChosen) {
+        const nav = (navigator.language || 'fr').toLowerCase();
+        I.setLang(stats.langHint || (nav.startsWith('fr') ? 'fr' : 'en'));
+      }
+      applyStatic();
+      showStory(stats);
       setStatus('');
     } catch (err) {
-      setStatus(err && err.message ? err.message : 'Une erreur est survenue pendant la lecture du fichier.', true);
+      setStatus(err && err.message ? err.message : I.t('err.generic'), true);
       busy = false;
       drop.classList.remove('is-busy');
       return;
@@ -163,393 +133,233 @@
     drop.classList.remove('is-busy');
   }
 
-  /* ---------------- rendu ---------------- */
-  let lastStats = null;
+  /* ---------------- montage des cartes ---------------- */
+  function buildStory(targetIndex) {
+    const slides = window.GWStory.build(state.stats, I.getLang());
+    state.slides = slides;
+    stage.innerHTML = slides
+      .map((sl) => `<article class="slide" data-theme="${sl.theme}" data-id="${sl.id}">${sl.html}</article>`)
+      .join('');
+    progress.innerHTML = slides.map(() => '<span class="seg"><i></i></span>').join('');
+    state.nodes = [...stage.children];
+    state.segments = [...progress.children].map((seg) => seg.firstElementChild);
 
-  function render(s) {
-    lastStats = s;
-    const monthName = (m) => MONTHS_LONG[m.month] + ' ' + m.year;
+    const idx = Math.max(0, Math.min(slides.length - 1, targetIndex == null ? state.i : targetIndex));
+    state.i = -1;
+    goTo(idx);
+  }
 
-    bind('promptCount', s.promptCount);
-    bind('totalEntries', s.totalEntries);
-    bind('userWords', s.userWords);
-    bind('respWords', s.respWords);
-    bind('ratio', s.ratio);
-    bind('avgPromptWords', s.avgPromptWords);
-    bind('pages', s.pages);
-    bind('petitPrince', s.petitPrince);
-    bind('conversationCount', s.conversations);
-    bind('activeDays', s.activeDays);
-    bind('spanDays', s.spanDays);
-    bind('perActiveDay', s.perActiveDay);
-    bind('streak', s.streak);
-    bind('peakHour', s.peakHour + ' h');
-    bind('peakHourCount', s.peakHourCount);
-    bind('attachFiles', s.attachFiles);
-    bind('attachEntries', s.attachEntries);
-    bind('canvasCount', s.canvasCount);
-    bind('commentCount', s.commentCount);
-    bind('signature', s.signature || '—');
-    bind('firstDate', longDate(s.first));
-    bind('lastDate', longDate(s.last));
-
-    bind('busiestDay', longDate(s.busiestDate));
-    bind('busiestDay2', longDate(s.busiestDate));
-    bind('busiestDayCount', s.busiestCount);
-    bind('busiestDayCount2', s.busiestCount);
-    bind('busiestDayDetail', `un ${WEEKDAYS_LONG[(s.busiestDate.getDay() + 6) % 7]}`);
-    bind('periodSpan', `${shortDate(s.first)} → ${shortDate(s.last)} · ${nf0.format(s.spanDays)} jours`);
-
-    bind('longestConvCount', s.longestConv.count);
-    bind('longestConvTitle', excerpt(s.longestConv.title, 220) || '—');
-
-    bind('longestPromptWords', s.longestPromptWords);
-    bind('longestPromptExcerpt', '« ' + excerpt(s.longestPrompt.text, 230) + ' »');
-    bind('longestPromptDate', shortDate(s.longestPrompt.date));
-    bind('longestRespWords', s.longestRespWords);
-    bind('longestRespExcerpt', excerpt(s.longestResp.body, 230));
-    bind('longestRespDate', shortDate(s.longestResp.date));
-
-    // notes éditoriales
-    const coverage = Math.round((s.activeDays / s.spanDays) * 100);
-    bind('coverageNote', `${nf0.format(s.totalEntries)} événements dans ton export, dont ${nf0.format(s.promptCount)} prompts. Tu as parlé à Gemini ${coverage} % des jours de la période.`);
-
-    const daypart = s.peakHour < 5 ? 'nocturne' : s.peakHour < 11 ? 'matinal' : s.peakHour < 17 ? 'diurne' : s.peakHour < 22 ? 'du soir' : 'nocturne';
-    bind('chronoNote', `Ton heure de pointe : ${s.peakHour} h, avec ${nf0.format(s.peakHourCount)} prompts. Ton rythme est plutôt ${daypart}.`);
-
-    const prefDay = s.weekdayHist.indexOf(Math.max(...s.weekdayHist));
-    const prefDayPct = Math.round((s.weekdayHist[prefDay] / s.promptCount) * 100);
-    bind('nightNote', `Ton jour préféré : le ${WEEKDAYS_LONG[prefDay]}, avec ${nf0.format(s.weekdayHist[prefDay])} prompts (${prefDayPct} %). Entre minuit et 6 h, tu n'as écrit que ${pct(s.nightPct)} % de tes prompts.`);
-
-    const calmMonth = s.months.reduce((a, b) => (b.count < a.count ? b : a), s.months[0]);
-    bind('topMonthHeadline', `${monthName(s.topMonth).replace(/^./, (c) => c.toUpperCase())} : ton mois record.`);
-    bind('topMonthNote', `${nf0.format(s.topMonth.count)} prompts ce mois-là. À l'inverse, ${monthName(calmMonth)} a été le plus calme avec ${nf0.format(calmMonth.count)} prompts.`);
-
-    // portrait
-    const ARCH = {
-      night: {
-        title: 'Le Veilleur Nocturne',
-        desc: "Tu écris quand la ville dort. Une bonne part de tes prompts arrive entre minuit et l'aube — les meilleures idées ne respectent pas les horaires de bureau.",
-      },
-      archive: {
-        title: "L'Archiviste",
-        desc: "Tu ne décris pas, tu fournis le dossier. Une bonne partie de tes prompts arrive avec un fichier joint : Gemini n'a pas eu à deviner.",
-      },
-      writer: {
-        title: 'Le Romancier de Prompt',
-        desc: 'Tes prompts sont des briefs. Contexte, contraintes, ton, format : tu écris pour être compris du premier coup.',
-      },
-      marathon: {
-        title: 'Le Marathonien',
-        desc: "Tu ne poses pas une question, tu enchaînes. Gemini est devenu un réflexe quotidien plutôt qu'un outil qu'on ouvre une fois par mois.",
-      },
-      loyal: {
-        title: 'Le Fidèle',
-        desc: "Peu de discussions, mais très longues. Tu ouvres un fil et tu le tiens jusqu'au bout plutôt que de repartir de zéro.",
-      },
-      explorer: {
-        title: "L'Explorateur",
-        desc: "Un fil par curiosité, un détour, puis un autre sujet. Ton année ressemble à un cabinet de curiosités.",
-      },
-    };
-    const arch = ARCH[s.archetype] || ARCH.explorer;
-    bind('archetypeTitle', arch.title);
-    bind('archetypeDesc', arch.desc);
-
-    const traits = [
-      `<b>${daypart.charAt(0).toUpperCase() + daypart.slice(1)}</b> · pic à ${s.peakHour} h`,
-      `<b>${nf1.format(s.perActiveDay)} prompts</b> par jour actif`,
-      `<b>${nf0.format(s.streak)} jours</b> d'affilée au maximum`,
-    ];
-    if (s.attachFiles > 0) traits.push(`<b>${nf0.format(s.attachFiles)} fichiers</b> joints`);
-    const traitsEl = $('#traits');
-    traitsEl.innerHTML = traits.map((t) => `<span class="trait">${t}</span>`).join('');
-
-    const reasons = [
-      `Tu as écrit <b>${nf0.format(s.promptCount)} prompts</b> sur <b>${nf0.format(s.activeDays)} jours</b> — environ un jour sur ${nf1.format(s.spanDays / s.activeDays)} de la période.`,
-      `Ton heure de pointe est <b>${s.peakHour} h</b> (${nf0.format(s.peakHourCount)} prompts). Entre minuit et 6 h : <b>${pct(s.nightPct)} %</b> seulement.`,
-      `Tes discussions font <b>${nf1.format(s.promptsPerConv)} prompts</b> en moyenne, la plus longue en compte <b>${nf0.format(s.longestConv.count)}</b>.`,
-    ];
-    if (s.attachEntries > 0) {
-      reasons.push(`<b>${nf0.format(s.attachEntries)}</b> de tes prompts arrivaient avec une pièce jointe (${pct((s.attachEntries / s.promptCount) * 100)} %).`);
-    }
-    $('#reasons').innerHTML = reasons.map((r) => `<li>${r}</li>`).join('');
-
-    // graphiques
-    buildHourChart(s);
-    buildWeekChart(s);
-    buildMonthChart(s);
-    buildHeatmap(s);
-    buildCloud(s);
-    buildTopConvs(s);
-
-    // barres de comparaison
-    $$('[data-width]').forEach((el) => {
-      if (el.dataset.width === 'you') el.dataset.w = '100';
-      else el.dataset.w = String(Math.max(2, Math.min(100, (s.userWords / Math.max(1, s.respWords)) * 100)));
-    });
-
-    // affichage
-    wrapped.hidden = false;
-    rail.hidden = false;
-    buildRail();
+  function showStory(stats) {
+    state.stats = stats;
     landing.hidden = true;
-    document.body.classList.remove('is-locked');
+    story.hidden = false;
+    document.body.classList.add('is-story');
     window.scrollTo({ top: 0, behavior: 'auto' });
-    observeAll();
+    state.i = 0;
+    buildStory(0);
   }
 
-  function buildHourChart(s) {
-    const max = Math.max(1, ...s.hourHist);
-    const chart = $('#hourChart');
-    chart.innerHTML = s.hourHist
-      .map((c, h) => {
-        const hgt = Math.max(2, (c / max) * 100);
-        const cls = h === s.peakHour ? 'hbar hbar--peak' : c === 0 ? 'hbar hbar--zero' : 'hbar';
-        return `<div class="${cls}" title="${h} h · ${nf0.format(c)} prompt${c > 1 ? 's' : ''}">
-          ${h === s.peakHour ? `<span class="hbar__t">${h} h</span>` : ''}
-          <span class="hbar__f" style="height:${hgt}%"></span>
-        </div>`;
-      })
-      .join('');
-    const old = chart.nextElementSibling;
-    if (old && old.classList.contains('hourlabels')) old.remove();
-    const labels = document.createElement('div');
-    labels.className = 'hourlabels';
-    labels.innerHTML = s.hourHist.map((c, h) => `<span>${h % 3 === 0 ? h + 'h' : ''}</span>`).join('');
-    chart.insertAdjacentElement('afterend', labels);
+  function hideStory() {
+    stopPaint();
+    clearTimeout(state.timer);
+    story.hidden = true;
+    landing.hidden = false;
+    document.body.classList.remove('is-story');
+    state.slides = [];
+    state.nodes = [];
+    state.segments = [];
+    state.stats = null;
+    fileInput.value = '';
+    $('#confetti').hidden = true;
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    setStatus('');
   }
 
-  function buildWeekChart(s) {
-    const max = Math.max(1, ...s.weekdayHist);
-    const peak = s.weekdayHist.indexOf(max);
-    $('#weekChart').innerHTML = s.weekdayHist
-      .map((c, i) => `<div class="wbar${i === peak ? ' wbar--peak' : ''}" title="${WEEKDAYS_LONG[i]} · ${nf0.format(c)} prompts">
-        <span class="wbar__f" style="height:${Math.max(2, (c / max) * 100)}%"></span>
-        <span class="wbar__l">${WEEKDAYS_SHORT[i]}</span>
-      </div>`)
-      .join('');
+  /* ---------------- moteur ----------------
+     L'avance est pilotée par un timer (et non par requestAnimationFrame) :
+     l'onglet en arrière-plan continue d'avancer, la peinture reste fluide
+     quand il est visible. */
+  function schedule(delay) {
+    clearTimeout(state.timer);
+    state.startedAt = performance.now();
+    state.timer = setTimeout(advance, Math.max(0, delay));
   }
 
-  function buildMonthChart(s) {
-    const max = Math.max(1, ...s.months.map((m) => m.count));
-    $('#monthChart').innerHTML = s.months
-      .map((m) => {
-        const peak = m.year === s.topMonth.year && m.month === s.topMonth.month;
-        const label = MONTHS_SHORT[m.month] + (m.month === 0 || m === s.months[0] ? ` ${String(m.year).slice(2)}` : '');
-        return `<div class="mbar${peak ? ' mbar--peak' : ''}" title="${MONTHS_LONG[m.month]} ${m.year} · ${nf0.format(m.count)} prompts">
-          ${peak ? `<span class="mbar__v">${nf0.format(m.count)}</span>` : ''}
-          <span class="mbar__f" style="height:${Math.max(2, (m.count / max) * 100)}%"></span>
-          <span class="mbar__l">${label}</span>
-        </div>`;
-      })
-      .join('');
+  function advance() {
+    if (state.paused || state.ended) return;
+    if (state.i < state.slides.length - 1) goTo(state.i + 1);
   }
 
-  function buildHeatmap(s) {
-    const start = new Date(s.first.getFullYear(), s.first.getMonth(), s.first.getDate());
-    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-    const end = new Date(s.last.getFullYear(), s.last.getMonth(), s.last.getDate());
-    const cells = [];
-    const level = (c) => (c === 0 ? 0 : c <= 2 ? 1 : c <= 5 ? 2 : c <= 9 ? 3 : 4);
-    const cursor = new Date(start);
-    while (cursor <= end) {
-      const week = [];
-      for (let d = 0; d < 7; d++) {
-        const day = new Date(cursor);
-        day.setDate(cursor.getDate() + d);
-        if (day > end) { week.push('<span class="hcell" style="visibility:hidden"></span>'); continue; }
-        const key = day.getFullYear() + '-' + String(day.getMonth() + 1).padStart(2, '0') + '-' + String(day.getDate()).padStart(2, '0');
-        const count = s.dayCounts.get(key) || 0;
-        week.push(`<span class="hcell l${level(count)}" title="${shortDate(day)} · ${count ? nf0.format(count) + ' prompts' : 'aucune activité'}"></span>`);
-      }
-      cells.push(week.join(''));
-      cursor.setDate(cursor.getDate() + 7);
+  function startPaint() {
+    if (state.raf) return;
+    state.raf = requestAnimationFrame(paintLoop);
+  }
+
+  function stopPaint() {
+    if (state.raf) cancelAnimationFrame(state.raf);
+    state.raf = 0;
+  }
+
+  function paintLoop() {
+    state.raf = 0;
+    if (!state.slides.length) return;
+    if (!state.ended) {
+      const dur = state.slides[state.i].duration || 1;
+      const elapsed = dur - state.remaining + (state.paused ? 0 : performance.now() - state.startedAt);
+      paint(elapsed / dur);
     }
-    $('#heatmap').innerHTML = cells.join('');
+    state.raf = requestAnimationFrame(paintLoop);
   }
 
-  function buildCloud(s) {
-    const el = $('#cloud');
-    if (!s.topWords.length) {
-      el.innerHTML = '<span class="cw cw--3" style="font-size:1rem">Pas assez de répétitions pour dessiner un nuage.</span>';
+  function paint(p) {
+    state.segments.forEach((seg, k) => {
+      seg.style.width = k < state.i ? '100%' : k === state.i ? Math.min(100, p * 100).toFixed(2) + '%' : '0%';
+    });
+  }
+
+  function goTo(i) {
+    if (!state.slides.length) return;
+    i = Math.max(0, Math.min(state.slides.length - 1, i));
+    const last = i === state.slides.length - 1;
+    clearTimeout(state.timer);
+    state.i = i;
+    state.ended = false;
+    state.paused = false;
+    state.manualPause = false;
+    state.remaining = last ? 0 : state.slides[i].duration || 8000;
+    updatePauseUI();
+
+    state.nodes.forEach((n, k) => n.classList.toggle('is-active', k === i));
+    animateNumbers(state.nodes[i]);
+
+    const hint = $('#storyHint');
+    $('#storyCounter').textContent = (i + 1) + ' / ' + state.slides.length;
+    hint.textContent = I.t(last ? 'story.notice' : 'story.hint');
+    hint.classList.toggle('is-hidden', i > 0 && !last);
+
+    if (last) {
+      state.ended = true;
+      paint(1);
+      burst();
+    } else {
+      paint(0);
+      schedule(state.remaining);
+    }
+    startPaint();
+  }
+
+  const next = () => { if (state.i < state.slides.length - 1) goTo(state.i + 1); };
+  const prev = () => { goTo(state.i - 1); };
+
+  function setPaused(v, manual) {
+    if (state.ended && v) return;
+    if (v && !state.paused) {
+      state.remaining = Math.max(0, state.remaining - (performance.now() - state.startedAt));
+      clearTimeout(state.timer);
+      state.timer = 0;
+    } else if (!v && state.paused) {
+      schedule(state.remaining || 2000);
+    } else if (!v) {
       return;
     }
-    const max = s.topWords[0].count;
-    const min = s.topWords[s.topWords.length - 1].count;
-    el.innerHTML = s.topWords
-      .map((w, i) => {
-        const t = max === min ? 0.6 : (w.count - min) / (max - min);
-        const size = 0.85 + t * 2.35;
-        const tone = i < 4 ? 1 : i < 10 ? 2 : i < 18 ? 3 : 4;
-        return `<span class="cw cw--${tone}" style="font-size:${size.toFixed(2)}rem;transition-delay:${(i * 0.035).toFixed(2)}s" title="${nf0.format(w.count)} occurrences">${w.word}</span>`;
-      })
-      .join('');
+    state.paused = v;
+    if (manual) state.manualPause = v;
+    updatePauseUI();
   }
 
-  function buildTopConvs(s) {
-    const el = $('#topConvs');
-    if (!s.topConvs.length) {
-      el.innerHTML = '<p class="hint" style="margin:0">Aucune discussion identifiable dans cet export.</p>';
-      return;
-    }
-    const max = Math.max(1, s.topConvs[0].count);
-    el.innerHTML = s.topConvs
-      .map((c) => `<div class="tc">
-        <span class="tc__l" title="${excerpt(c.title, 400).replace(/"/g, '&quot;')}">${excerpt(c.title, 90)}</span>
-        <span class="tc__n">${nf0.format(c.count)} prompts</span>
-        <span class="tc__track"><span class="tc__f" data-w="${Math.max(3, (c.count / max) * 100)}"></span></span>
-      </div>`)
-      .join('');
+  function updatePauseUI() {
+    const btn = $('#pauseBtn');
+    if (!btn) return;
+    btn.querySelector('.icon-pause').hidden = state.paused;
+    btn.querySelector('.icon-play').hidden = !state.paused;
+    btn.setAttribute('aria-label', I.t(state.paused ? 'story.play' : 'story.pause'));
   }
 
-  /* ---------------- rail & progression ---------------- */
-  let chapters = [];
-
-  function buildRail() {
-    chapters = $$('#wrapped .chapter');
-    rail.innerHTML = chapters
-      .map((c, i) => `<button class="rail__dot" type="button" data-i="${i}" aria-label="${c.dataset.label}"><span>${c.dataset.label}</span></button>`)
-      .join('');
-    $$('.rail__dot', rail).forEach((btn) => {
-      btn.addEventListener('click', () => chapters[+btn.dataset.i].scrollIntoView({ behavior: 'smooth', block: 'start' }));
-    });
-    fillBars();
-  }
-
-  function fillBars() {
-    $$('[data-w]').forEach((el) => {
-      requestAnimationFrame(() => requestAnimationFrame(() => { el.style.width = el.dataset.w + '%'; }));
+  /* ---------------- chiffres animés ---------------- */
+  function animateNumbers(scope) {
+    if (!scope) return;
+    $$('[data-num]:not(.counted)', scope).forEach((el) => {
+      const target = parseFloat(el.dataset.num);
+      const dec = +(el.dataset.dec || 0);
+      if (!Number.isFinite(target)) return;
+      el.classList.add('counted');
+      const show = (v) => { el.textContent = dec ? I.fmt1(v) : I.fmt(Math.round(v)); };
+      if (reduced()) { show(target); return; }
+      const dur = 1100;
+      const t0 = performance.now();
+      const step = (now) => {
+        const t = Math.min(1, (now - t0) / dur);
+        const eased = 1 - Math.pow(1 - t, 3);
+        show(target * eased);
+        if (t < 1) requestAnimationFrame(step);
+        else show(target);
+      };
+      requestAnimationFrame(step);
+      // filet de sécurité : si les frames sont suspendues, le chiffre final apparaît quand même
+      setTimeout(() => show(target), dur + 200);
     });
   }
 
-  function activeRail() {
-    const mid = window.innerHeight * 0.45;
-    let active = 0;
-    chapters.forEach((c, i) => {
-      const r = c.getBoundingClientRect();
-      if (r.top <= mid) active = i;
-    });
-    $$('.rail__dot', rail).forEach((d, i) => d.classList.toggle('is-active', i === active));
-  }
-
-  let raf = 0;
-  function onScroll() {
-    const doc = document.documentElement;
-    const max = doc.scrollHeight - window.innerHeight;
-    const p = max > 0 ? (window.scrollY / max) * 100 : 0;
-    doc.style.setProperty('--p', Math.min(100, Math.max(0, p)).toFixed(2) + '%');
-    if (wrapped.hidden) return;
-    if (raf) return;
-    raf = requestAnimationFrame(() => { activeRail(); raf = 0; });
-  }
-
-  window.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('resize', onScroll);
-
-  /* ---------------- révélation ---------------- */
-  let observer = null;
-  let confettiDone = false;
-
-  function observeAll() {
-    if (!observer) {
-      observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((e) => {
-            if (!e.isIntersecting) return;
-            e.target.classList.add('is-in');
-            animateNumbers(e.target);
-            fillBars();
-            if (e.target.classList.contains('chapter--final') && !confettiDone) {
-              confettiDone = true;
-              burst();
-            }
-            observer.unobserve(e.target);
-          });
-        },
-        { threshold: 0.15, rootMargin: '0px 0px -6% 0px' }
-      );
-    }
-    $$('[data-reveal], .chartblock, .chapter--final').forEach((el) => observer.observe(el));
-    onScroll();
-    activeRail();
-  }
-
-  /* ---------------- confetti ---------------- */
+  /* ---------------- confettis ---------------- */
   function burst() {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (reduced()) return;
     const canvas = $('#confetti');
     const ctx = canvas.getContext('2d');
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const W = window.innerWidth;
-    const H = window.innerHeight;
+    const W = frame.clientWidth;
+    const H = frame.clientHeight;
     canvas.width = W * dpr;
     canvas.height = H * dpr;
     canvas.hidden = false;
-    ctx.scale(dpr, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
 
-    const colors = ['#6ea8ff', '#a06bff', '#ff7d9c', '#ffcb7a', '#ffffff'];
-    const parts = Array.from({ length: 130 }, () => ({
-      x: W / 2 + (Math.random() - 0.5) * W * 0.55,
-      y: H * (0.42 + Math.random() * 0.12),
-      vx: (Math.random() - 0.5) * 9,
-      vy: -6 - Math.random() * 9,
-      w: 4 + Math.random() * 6,
-      h: 7 + Math.random() * 9,
+    const colors = ['#ffd9a8', '#ff7d9c', '#a06bff', '#6ea8ff', '#ffffff'];
+    const parts = Array.from({ length: 90 }, () => ({
+      x: W * (0.2 + Math.random() * 0.6),
+      y: H * (0.5 + Math.random() * 0.2),
+      vx: (Math.random() - 0.5) * 7,
+      vy: -5 - Math.random() * 7,
+      w: 4 + Math.random() * 5,
+      h: 6 + Math.random() * 7,
       rot: Math.random() * Math.PI,
-      vr: (Math.random() - 0.5) * 0.22,
+      vr: (Math.random() - 0.5) * 0.2,
       color: colors[(Math.random() * colors.length) | 0],
-      life: 1,
     }));
 
     const t0 = performance.now();
-    function frame(now) {
+    const tick = (now) => {
       const t = (now - t0) / 1000;
       ctx.clearRect(0, 0, W, H);
+      const life = Math.max(0, 1 - t / 3.2);
       parts.forEach((p) => {
-        p.vy += 0.22;
+        p.vy += 0.2;
         p.vx *= 0.995;
         p.x += p.vx;
         p.y += p.vy;
         p.rot += p.vr;
-        p.life = Math.max(0, 1 - t / 3.4);
         ctx.save();
-        ctx.globalAlpha = p.life;
+        ctx.globalAlpha = life;
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
         ctx.fillStyle = p.color;
         ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
         ctx.restore();
       });
-      if (t < 3.6) requestAnimationFrame(frame);
-      else {
-        ctx.clearRect(0, 0, W, H);
-        canvas.hidden = true;
-      }
-    }
-    requestAnimationFrame(frame);
+      if (t < 3.4) requestAnimationFrame(tick);
+      else { ctx.clearRect(0, 0, W, H); canvas.hidden = true; }
+    };
+    requestAnimationFrame(tick);
   }
 
-  /* ---------------- résumé & redémarrage ---------------- */
-  function summaryText(s) {
-    return [
-      'Gemini Wrapped',
-      `${nf0.format(s.promptCount)} prompts · ${nf0.format(s.userWords)} mots écrits`,
-      `${nf0.format(s.conversations)} discussions · ${nf0.format(s.activeDays)} jours actifs`,
-      `Heure de pointe : ${s.peakHour} h`,
-      `Mot signature : ${s.signature}`,
-      `Profil : ${$('[data-bind="archetypeTitle"]').textContent}`,
-      `${shortDate(s.first)} → ${shortDate(s.last)}`,
-    ].join('\n');
-  }
-
-  $('#copyBtn').addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    const text = summaryText(lastStats);
+  /* ---------------- copie du résumé ---------------- */
+  async function copySummary(btn) {
+    if (!state.stats) return;
+    const text = window.GWStory.summaryText(state.stats, I.getLang());
     const done = () => {
       const old = btn.textContent;
-      btn.textContent = 'Copié ✓';
-      setTimeout(() => { btn.textContent = old; }, 1800);
+      btn.textContent = I.t('finale.copied');
+      setTimeout(() => { btn.textContent = old; }, 1700);
     };
     try {
       await navigator.clipboard.writeText(text);
@@ -561,29 +371,97 @@
       ta.style.opacity = '0';
       document.body.appendChild(ta);
       ta.select();
-      try { document.execCommand('copy'); done(); } catch (e2) { /* silencieux */ }
+      try { document.execCommand('copy'); done(); } catch (e) { /* silencieux */ }
       ta.remove();
     }
+  }
+
+  /* ---------------- interactions ---------------- */
+  $('#prevBtn').addEventListener('click', prev);
+  $('#nextBtn').addEventListener('click', next);
+  $('#pauseBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    setPaused(!state.paused, true);
   });
 
-  $('#restartBtn').addEventListener('click', () => {
-    wrapped.hidden = true;
-    rail.hidden = true;
-    landing.hidden = false;
-    fileInput.value = '';
-    confettiDone = false;
-    $('#confetti').hidden = true;
-    window.scrollTo({ top: 0, behavior: 'auto' });
-    setStatus('');
+  stage.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+    if (act === 'copy') copySummary(btn);
+    else if (act === 'replay') goTo(0);
+    else if (act === 'new') hideStory();
   });
 
-  /* ---------------- événements de dépôt ---------------- */
+  // tap = suivant, appui long = pause, glissement = navigation
+  let press = null;
+  frame.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    if (state.ended) return;
+    press = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, held: false };
+    press.timer = setTimeout(() => {
+      if (press && !press.moved) {
+        press.held = true;
+        setPaused(true, true);
+      }
+    }, 240);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!press) return;
+    if (Math.abs(e.clientX - press.x) > 22 || Math.abs(e.clientY - press.y) > 22) {
+      press.moved = true;
+      clearTimeout(press.timer);
+    }
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (!press) return;
+    clearTimeout(press.timer);
+    const p = press;
+    press = null;
+    if (p.held) { setPaused(false, true); return; }
+    if (state.ended) return;
+    if (p.moved) {
+      const dx = e.clientX - p.x;
+      if (Math.abs(dx) > 55) { dx < 0 ? next() : prev(); }
+      return;
+    }
+    if (performance.now() - p.t > 500) return;
+    const rect = frame.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    if (x < rect.width * 0.3) prev();
+    else next();
+  });
+  window.addEventListener('pointercancel', () => { if (press) { clearTimeout(press.timer); press = null; setPaused(false, true); } });
+
+  window.addEventListener('keydown', (e) => {
+    if (story.hidden) return;
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); next(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prev(); }
+    else if (e.key.toLowerCase() === 'p') { e.preventDefault(); setPaused(!state.paused, true); }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (story.hidden) return;
+    if (document.hidden) setPaused(true, false);
+    else if (!state.manualPause) setPaused(false, false);
+  });
+
+  // changement de langue : reconstruit les cartes sur place
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lang]');
+    if (!b) return;
+    const lang = b.dataset.lang;
+    if (lang === I.getLang()) return;
+    state.langChosen = true;
+    I.setLang(lang);
+    applyStatic();
+    if (state.stats && !story.hidden) buildStory(state.i);
+  });
+
+  // dépôt de fichier
   drop.addEventListener('click', () => fileInput.click());
   drop.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      fileInput.click();
-    }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
   });
   fileInput.addEventListener('change', () => {
     if (fileInput.files && fileInput.files.length) processFiles(fileInput.files);
@@ -608,19 +486,15 @@
     if (e.dataTransfer && e.dataTransfer.files.length) processFiles(e.dataTransfer.files);
   });
 
-  // navigation clavier entre chapitres
-  window.addEventListener('keydown', (e) => {
-    if (wrapped.hidden) return;
-    const tag = (document.activeElement && document.activeElement.tagName) || '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const mid = window.innerHeight * 0.5;
-    let cur = 0;
-    chapters.forEach((c, i) => { if (c.getBoundingClientRect().top <= mid) cur = i; });
-    const next = e.key === 'ArrowDown' ? Math.min(chapters.length - 1, cur + 1) : Math.max(0, cur - 1);
-    chapters[next].scrollIntoView({ behavior: 'smooth', block: 'start' });
-    e.preventDefault();
-  });
+  // révélation de l'accueil
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((en) => {
+      if (!en.isIntersecting) return;
+      en.target.classList.add('is-in');
+      io.unobserve(en.target);
+    });
+  }, { threshold: 0.15 });
+  $$('[data-reveal]').forEach((el) => io.observe(el));
 
-  observeAll();
+  applyStatic();
 })();
