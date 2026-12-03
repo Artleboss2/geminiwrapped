@@ -42,6 +42,27 @@
     return m || [];
   }
 
+  /**
+   * Estimation du nombre de tokens. Un token vaut ~4,3 caractères en français
+   * (mesures sur tokenizers récents : 4,5 à 4,7 pour l'anglais, ~1,2 à 1,4×
+   * plus de tokens par caractère en français). On garde aussi un plancher par
+   * mot (1,35 token/mot) pour ne pas sous-estimer les textes très ponctués.
+   */
+  function estimateTokens(text) {
+    const s = String(text || '');
+    if (!s) return 0;
+    const wordCount = (s.match(/\S+/g) || []).length;
+    return Math.max(Math.ceil(s.length / 4.3), Math.ceil(wordCount * 1.35));
+  }
+
+  // Tarifs Gemini API, par million de tokens (USD), relevés en décembre 2026.
+  const PRICES = [
+    { id: 'hydrogen', name: 'Gemini 4 Hydrogen', input: 1.5, output: 7.5 },
+    { id: 'flash', name: 'Gemini 3.8 Flash', input: 0.75, output: 3.75 },
+    { id: 'neon', name: 'Gemini 4 Neon', input: 3, output: 15 },
+    { id: 'carbon', name: 'Gemini 4 Carbon', input: 4, output: 20 },
+  ];
+
   function toText(fragment) {
     const div = document.createElement('div');
     // <br> et fins de bloc valent un espace : sinon « Batch 2<br>10 fichiers »
@@ -281,6 +302,15 @@
     const canvasCount = rows.filter((r) => r.kind === 'canvas').length;
     const commentCount = rows.filter((r) => r.kind === 'comments' || r.kind === 'draft').length;
 
+    // tokens estimés et facture théorique
+    const tokensIn = prompts.reduce((a, p) => a + estimateTokens(p.text), 0);
+    const tokensOut = prompts.reduce((a, p) => a + estimateTokens(p.body), 0);
+    const costs = PRICES.map((m) => {
+      const inputCost = (tokensIn / 1e6) * m.input;
+      const outputCost = (tokensOut / 1e6) * m.output;
+      return { ...m, inputCost, outputCost, total: inputCost + outputCost };
+    });
+
     const avgPromptWords = mean(userWordLists.map((l) => l.length));
     const perActiveDay = prompts.length / activeDays;
     const promptsPerConv = convs.length ? prompts.length / convs.length : prompts.length;
@@ -301,6 +331,9 @@
       totalEntries: rows.length,
       userWords,
       respWords,
+      tokensIn,
+      tokensOut,
+      costs,
       avgPromptWords,
       ratio: userWords ? respWords / userWords : 0,
       pages: userWords / 250,
@@ -354,5 +387,5 @@
     return best;
   }
 
-  window.GWAnalytics = { parseActivity, buildStats, pickActivity };
+  window.GWAnalytics = { parseActivity, buildStats, pickActivity, estimateTokens, PRICES };
 })();
