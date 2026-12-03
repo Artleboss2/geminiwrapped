@@ -201,8 +201,11 @@
   };
 
   const unit = (txt) => `<span class="s-unit">${txt}</span>`;
-  const big = (value, delay, decimals) =>
-    `<span class="s-big" data-num="${value}" data-dec="${decimals ? 1 : 0}" style="--d:${delay}s">0</span>`;
+  const big = (value, delay, decimals) => {
+    const len = (decimals ? I.fmt1(value) : I.fmt(Math.round(value))).replace(/\D/g, '').length;
+    const size = len >= 6 ? ' is-xlong' : len === 5 ? ' is-long' : len === 4 ? ' is-mid' : '';
+    return `<span class="s-big${size}" data-num="${value}" data-dec="${decimals ? 1 : 0}" style="--d:${delay}s">0</span>`;
+  };
 
   function hourChart(s) {
     const max = Math.max(1, ...s.hourHist);
@@ -429,7 +432,7 @@
         html: `<p class="s-kicker anim">${esc(c.priceKicker)}</p>
           <h2 class="s-title s-title--sm anim" style="--d:.05s">${esc(c.priceTitle)}</h2>
           <div class="s-bigwrap anim" style="--d:.12s">
-            <span class="s-big" data-num="${s.costs[0].total}" data-fmt="money" style="--d:.12s">${I.money(s.costs[0].total)}</span>
+            <span class="s-big is-mid" data-num="${s.costs[0].total}" data-fmt="money" style="--d:.12s">${I.money(s.costs[0].total)}</span>
             ${unit(esc(c.priceUnit))}
           </div>
           <p class="s-sub anim" style="--d:.2s">${esc(c.priceSub(s))}</p>
