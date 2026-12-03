@@ -96,6 +96,15 @@
   const nf = (min, max) => new Intl.NumberFormat(locale(), { minimumFractionDigits: min, maximumFractionDigits: max });
   const fmt = (n) => nf(0, 0).format(n);
   const fmt1 = (n) => nf(1, 1).format(n);
+  const fixed2 = (n) => nf(2, 2).format(n || 0);
+  const money = (n) =>
+    new Intl.NumberFormat(locale(), {
+      style: 'currency',
+      currency: 'USD',
+      currencyDisplay: 'narrowSymbol',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(n || 0);
 
   const dateLong = (d) =>
     new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
@@ -128,6 +137,8 @@
     locale,
     fmt,
     fmt1,
+    fixed2,
+    money,
     dateLong,
     dateShort,
     monthLong,
