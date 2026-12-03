@@ -1,0 +1,11 @@
+# exports personnels : ne jamais versionner
+*.zip
+Takeout/
+test-*.html
+
+# métadonnées de l'outil
+.freebuff/
+
+# divers
+.DS_Store
+Thumbs.db
