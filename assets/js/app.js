@@ -283,7 +283,10 @@
       const dec = +(el.dataset.dec || 0);
       if (!Number.isFinite(target)) return;
       el.classList.add('counted');
-      const show = (v) => { el.textContent = dec ? I.fmt1(v) : I.fmt(Math.round(v)); };
+      const fmtMode = el.dataset.fmt;
+      const show = (v) => {
+        el.textContent = fmtMode === 'money' ? I.money(v) : dec ? I.fmt1(v) : I.fmt(Math.round(v));
+      };
       if (reduced()) { show(target); return; }
       const dur = 1100;
       const t0 = performance.now();
